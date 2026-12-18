@@ -65,4 +65,5 @@ def build_result(
         resource_group=first.resource_group,
         service_category=first.service_category,
         pricing_model=first.pricing_model,
+        metadata=dict(first.metadata),
     )

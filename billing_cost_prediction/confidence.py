@@ -5,10 +5,44 @@ from collections.abc import Callable
 from billing_cost_prediction.types import BillingMonth, BillingRecord, PredictionResult
 
 
+def backtest_pairs(
+    records: list[BillingRecord],
+    prediction_fn: Callable[[list[BillingRecord], BillingMonth], PredictionResult | None],
+    test_window: int = 3,
+) -> list[tuple[float, float]]:
+    """Return (predicted, actual) pairs from rolling back-tests over the last months."""
+    if len(records) < test_window + 2:
+        return []
+
+    sorted_records = sorted(records, key=lambda r: r.billing_month)
+    pairs: list[tuple[float, float]] = []
+    for i in range(test_window, 0, -1):
+        split_at = len(sorted_records) - i
+        training = sorted_records[:split_at]
+        actual = sorted_records[split_at:]
+
+        if not actual or not training:
+            continue
+
+        target_month = actual[0].billing_month
+        actual_month_data = [r for r in actual if r.billing_month == target_month]
+        if not actual_month_data:
+            continue
+
+        result = prediction_fn(training, target_month)
+        if result is None:
+            continue
+
+        actual_cost = sum(r.cost for r in actual_month_data)
+        pairs.append((result.predicted_cost, actual_cost))
+    return pairs
+
+
 def calculate_confidence_from_history(
     records: list[BillingRecord],
     prediction_fn: Callable[[list[BillingRecord], BillingMonth], PredictionResult | None],
     test_window: int = 3,
+    fallback_confidence: float | None = None,
 ) -> float:
     """Calculate confidence by back-testing the prediction function against known data.
 
@@ -19,41 +53,22 @@ def calculate_confidence_from_history(
     Returns a confidence score between 0.0 and 1.0.
     """
     if len(records) < test_window + 2:
-        return 0.5
+        return fallback_confidence if fallback_confidence is not None else 0.5
 
-    sorted_records = sorted(records, key=lambda r: r.billing_month)
-
-    errors: list[float] = []
-    for i in range(test_window, 0, -1):
-        split_at = len(sorted_records) - i
-        training = sorted_records[:split_at]
-        actual = sorted_records[split_at:]
-
-        if not actual:
-            continue
-
-        actual_month_data = [r for r in actual if r.billing_month == actual[0].billing_month]
-        if not actual_month_data:
-            continue
-
-        result = prediction_fn(training, actual[0].billing_month)
-        if result is None:
-            continue
-
-        actual_cost = sum(r.cost for r in actual_month_data)
+    error_rates: list[float] = []
+    for predicted_cost, actual_cost in backtest_pairs(records, prediction_fn, test_window):
         if actual_cost > 0:
-            error_rate = abs(result.predicted_cost - actual_cost) / max(actual_cost, result.predicted_cost)
-        elif result.predicted_cost == 0:
+            error_rate = abs(predicted_cost - actual_cost) / max(actual_cost, predicted_cost)
+        elif predicted_cost == 0:
             continue
         else:
             error_rate = 1.0
+        error_rates.append(error_rate)
 
-        errors.append(error_rate)
+    if not error_rates:
+        return fallback_confidence if fallback_confidence is not None else 0.5
 
-    if not errors:
-        return 0.5
-
-    mean_error = sum(errors) / len(errors)
+    mean_error = sum(error_rates) / len(error_rates)
     confidence = 1.0 - min(mean_error, 1.0)
     return round(max(0.0, min(confidence, 1.0)), 4)
 
@@ -71,27 +86,7 @@ def calculate_error_stats(
     if len(records) < test_window + 2:
         return (0.0, 0.0)
 
-    sorted_records = sorted(records, key=lambda r: r.billing_month)
-
-    signed_errors: list[float] = []
-    for i in range(test_window, 0, -1):
-        split_at = len(sorted_records) - i
-        training = sorted_records[:split_at]
-        actual = sorted_records[split_at:]
-
-        if not actual:
-            continue
-
-        actual_month_data = [r for r in actual if r.billing_month == actual[0].billing_month]
-        if not actual_month_data:
-            continue
-
-        result = prediction_fn(training, actual[0].billing_month)
-        if result is None:
-            continue
-
-        actual_cost = sum(r.cost for r in actual_month_data)
-        signed_errors.append(result.predicted_cost - actual_cost)
+    signed_errors = [predicted - actual for predicted, actual in backtest_pairs(records, prediction_fn, test_window)]
 
     if not signed_errors:
         return (0.0, 0.0)
