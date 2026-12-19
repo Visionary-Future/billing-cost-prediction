@@ -96,6 +96,7 @@ class BillingRecord:
     service_category: str = ""
     usage_quantity: float = 0.0
     tags: dict[str, str] = field(default_factory=dict)
+    metadata: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

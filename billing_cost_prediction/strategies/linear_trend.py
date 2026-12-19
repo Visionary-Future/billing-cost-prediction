@@ -30,12 +30,12 @@ class LinearTrendStrategy:
             return None
 
         costs = [r.cost for r in window]
-        slope, intercept = self._fit_linear(costs)
+        first_month = window[0].billing_month
+        x_values = [self._months_between(first_month, r.billing_month) for r in window]
+        slope, intercept = self._fit_linear(costs, x_values)
 
-        n = len(window)
-        step = self._months_between(window[-1].billing_month, target_month)
-
-        predicted = intercept + slope * (n + step - 1)
+        target_x = self._months_between(first_month, target_month)
+        predicted = intercept + slope * target_x
         if predicted < 0:
             predicted = 0.0
 
@@ -51,17 +51,18 @@ class LinearTrendStrategy:
         )
 
     @staticmethod
-    def _fit_linear(y: list[float]) -> tuple[float, float]:
+    def _fit_linear(y: list[float], x: list[int] | None = None) -> tuple[float, float]:
         """Simple linear regression: y = slope * x + intercept."""
         n = len(y)
         if n == 0:
             return 0.0, 0.0
 
-        x_mean = (n - 1) / 2.0
+        x_values = x if x is not None else list(range(n))
+        x_mean = sum(x_values) / n
         y_mean = sum(y) / n
 
-        numerator = sum((i - x_mean) * (y[i] - y_mean) for i in range(n))
-        denominator = sum((i - x_mean) ** 2 for i in range(n))
+        numerator = sum((x_values[i] - x_mean) * (y[i] - y_mean) for i in range(n))
+        denominator = sum((x_values[i] - x_mean) ** 2 for i in range(n))
 
         if denominator == 0:
             return 0.0, y_mean

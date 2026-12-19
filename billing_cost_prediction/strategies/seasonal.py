@@ -37,12 +37,8 @@ class SeasonalStrategy:
             return None
 
         seasonal_avg = sum(r.cost for r in same_month_records) / len(same_month_records)
-
         all_months_avg = sum(r.cost for r in window) / len(window)
-        seasonal_factor = 1.0 if all_months_avg <= 0 else seasonal_avg / all_months_avg
-
-        recent_avg = sum(r.cost for r in window[-3:]) / 3
-        predicted = recent_avg * seasonal_factor
+        predicted = seasonal_avg
 
         return build_result(
             records,

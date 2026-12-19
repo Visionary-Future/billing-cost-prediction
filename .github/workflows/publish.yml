@@ -35,8 +35,12 @@ jobs:
         id: version
         run: |
           LATEST=$(git tag --list 'v*' --sort=-version:refname | head -1)
+          DECLARED=$(sed -n 's/^version = "\([^"]*\)"/\1/p' pyproject.toml | head -1)
           if [ -z "$LATEST" ]; then
-            NEXT="v0.1.0"
+            NEXT="v${DECLARED:-0.1.0}"
+          elif [ -n "$DECLARED" ] && [ "$DECLARED" != "${LATEST#v}" ] && \
+               [ "$(printf '%s\n%s\n' "${LATEST#v}" "$DECLARED" | sort -V | tail -1)" = "$DECLARED" ]; then
+            NEXT="v$DECLARED"
           else
             STRIPPED="${LATEST#v}"
             MAJOR=$(echo "$STRIPPED" | cut -d. -f1)

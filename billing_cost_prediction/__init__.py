@@ -22,7 +22,12 @@ from billing_cost_prediction.accuracy import MAPETracker
 from billing_cost_prediction.anomaly import CostAnomalyDetector
 from billing_cost_prediction.engine import PredictionEngine
 from billing_cost_prediction.ensemble import StrategyEnsemble
-from billing_cost_prediction.normalize import to_daily_rates, to_monthly_rates, to_unit_cost
+from billing_cost_prediction.normalize import (
+    fill_missing_months,
+    to_daily_rates,
+    to_monthly_rates,
+    to_unit_cost,
+)
 from billing_cost_prediction.types import (
     BillingMonth,
     BillingRecord,
@@ -39,6 +44,7 @@ __all__ = [
     "to_daily_rates",
     "to_monthly_rates",
     "to_unit_cost",
+    "fill_missing_months",
     "BillingRecord",
     "BillingMonth",
     "CloudProvider",

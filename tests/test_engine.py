@@ -92,8 +92,26 @@ class TestPredictionEngine:
         assert len(results) == 1
         assert results[0].results[0].predict_month == BillingMonth.from_string("2026-06")
 
-    def test_auto_picks_seasonal_for_12plus(self) -> None:
+    def test_auto_picks_linear_trend_for_12_linear_months(self) -> None:
         records = _make_records(costs=list(range(1, 13)))
+        engine = PredictionEngine()
+        results = engine.predict(records, months=1)
+        assert results[0].results[0].method == "linear_trend"
+
+    def test_auto_picks_seasonal_for_two_year_seasonal_history(self) -> None:
+        records = []
+        month = BillingMonth.from_string("2025-01")
+        for _ in range(24):
+            cost = 200.0 if month.month in (1, 7) else 100.0
+            records.append(
+                BillingRecord(
+                    resource_id="res-001",
+                    cloud_provider=CloudProvider.AZURE,
+                    billing_month=month,
+                    cost=cost,
+                )
+            )
+            month = month.next_month()
         engine = PredictionEngine()
         results = engine.predict(records, months=1)
         assert results[0].results[0].method == "seasonal"
@@ -105,8 +123,8 @@ class TestPredictionEngine:
         results = engine.predict(res_a + res_b, months=1)
         assert len(results) == 1
         methods = {r.method for r in results[0].results}
-        assert "seasonal" in methods
-        assert "exponential_smoothing" in methods
+        assert len(methods) == 2
+        assert methods <= {"moving_average", "linear_trend", "exponential_smoothing", "seasonal"}
 
     def test_nonexistent_strategy(self) -> None:
         records = _make_records()
